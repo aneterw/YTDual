@@ -1084,7 +1084,6 @@ _setVideoEnded(false)
               style={{ accentColor: '#64748b' }}
             />
             <span className="bar-time">{(audioDelay / 1000 >= 0 ? '+' : '')}{(audioDelay / 1000).toFixed(1)}s</span>
-            {subLoading && <span className="sub-loading">載入中... {subLoadingSec}s</span>}
             <button
               className={showMediaInfo ? 'active' : ''}
               onClick={() => setShowMediaInfo(!showMediaInfo)}
