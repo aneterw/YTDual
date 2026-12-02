@@ -25,6 +25,10 @@ type AppConfig = {
   subtitleBackgroundOpacity: number
   performanceMode: string
   fontFamily: string
+  subtitleFontFamily?: string
+  subtitleFontSize?: number
+  subtitleColor?: string
+  subtitleBgColor?: string
   environmentChecked?: boolean
 }
 
@@ -173,6 +177,7 @@ export default function App() {
   const _videoRef = useRef<HTMLDivElement>(null)
   const mpvInitialized = useRef(false)
   const [streamResult, setStreamResult] = useState<StreamResult | null>(null)
+  const streamResultRef = useRef<StreamResult | null>(null)
   const [_error, _setError] = useState('')
   const [_loading, _setLoading] = useState(true)
   const [_playing, _setPlaying] = useState(false)
@@ -189,13 +194,55 @@ export default function App() {
   const [subLoading, setSubLoading] = useState(false)
   const [audioDelay, setAudioDelay] = useState(0)
   const [subLoadingSec, setSubLoadingSec] = useState(0)
-  const [subFont, setSubFont] = useState('Sans')
-  const [subPos, setSubPos] = useState(95)
-  const [subBgOpacity, setSubBgOpacity] = useState(50)
+  const [fontDropdownOpen, setFontDropdownOpen] = useState(false)
+  const [subFont, setSubFont] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem('ytdual-sub-font')
+      if (raw) return raw
+    } catch { /* localStorage unavailable */ }
+    return config?.subtitleFontFamily ?? draft?.subtitleFontFamily ?? 'Sans'
+  })
+  const [subFontDropdownOpen, setSubFontDropdownOpen] = useState(false)
+  const [subSize, setSubSize] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('ytdual-sub-size')
+      if (raw) return Number(raw) || 40
+    } catch { /* localStorage unavailable */ }
+    return config?.subtitleFontSize ?? draft?.subtitleFontSize ?? 40
+  })
+  const [subColor, setSubColor] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem('ytdual-sub-color')
+      if (raw) return raw
+    } catch { /* localStorage unavailable */ }
+    return config?.subtitleColor ?? draft?.subtitleColor ?? '#ffffff'
+  })
+  const [subBgColor, setSubBgColor] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem('ytdual-sub-bg-color')
+      if (raw) return raw
+    } catch { /* localStorage unavailable */ }
+    return config?.subtitleBgColor ?? draft?.subtitleBgColor ?? '#000000'
+  })
+  const [subPos, setSubPos] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('ytdual-sub-pos')
+      if (raw) return Number(raw) || 95
+    } catch { /* localStorage unavailable */ }
+    return 95
+  })
+  const [subBgOpacity, setSubBgOpacity] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('ytdual-sub-bg-opacity')
+      if (raw) return Number(raw) || 50
+    } catch { /* localStorage unavailable */ }
+    return 50
+  })
   const [showSubSettings, setShowSubSettings] = useState(false)
   const srtReadyRef = useRef<string | null>(null)
   const headerRef = useRef<HTMLElement | null>(null)
   const controlRef = useRef<HTMLElement | null>(null)
+  const fontDropdownRef = useRef<HTMLDivElement | null>(null)
   const [_controlsCollapsed, _setControlsCollapsed] = useState(false)
   const collapseTimer = useRef<number | null>(null)
   const _scheduleControlsCollapse = useCallback(() => {
@@ -215,6 +262,7 @@ export default function App() {
   const audioAttached = useRef(false)
   const subsAttached = useRef(false)
   const fileLoadedDone = useRef(false)
+  const subRetryTimer = useRef<number | null>(null)
 
   useEffect(() => {
     Promise.all([
@@ -249,6 +297,9 @@ export default function App() {
     function onPointerDown(event: MouseEvent) {
       if (searchBoxRef.current && !searchBoxRef.current.contains(event.target as Node)) {
         setShowHistory(false)
+      }
+      if (fontDropdownRef.current && !fontDropdownRef.current.contains(event.target as Node)) {
+        setFontDropdownOpen(false)
       }
     }
     document.addEventListener('mousedown', onPointerDown)
@@ -285,14 +336,58 @@ export default function App() {
   }, [fontStack])
 
   useEffect(() => {
+    if (!draft) return
+    updateDraft('subtitleFontFamily', subFont)
+    updateDraft('subtitleFontSize', subSize)
+    updateDraft('subtitleColor', subColor)
+    updateDraft('subtitleBgColor', subBgColor)
+  }, [subFont, subSize, subColor, subBgColor, draft, updateDraft])
+
+  // 字幕樣式跨啟動保存（localStorage），APP 重啟後不重置
+  useEffect(() => {
+    try {
+      localStorage.setItem('ytdual-sub-font', subFont)
+      localStorage.setItem('ytdual-sub-size', String(subSize))
+      localStorage.setItem('ytdual-sub-color', subColor)
+      localStorage.setItem('ytdual-sub-bg-color', subBgColor)
+      localStorage.setItem('ytdual-sub-pos', String(subPos))
+      localStorage.setItem('ytdual-sub-bg-opacity', String(subBgOpacity))
+    } catch {
+      /* localStorage unavailable */
+    }
+  }, [subFont, subSize, subColor, subBgColor, subPos, subBgOpacity])
+
+  useEffect(() => {
     if (!mpvInitialized.current) return
-    void command('set', ['sub', subOn ? 1 : 0]).catch(() => {})
-    void command('set', ['sub-font', subFont]).catch(() => {})
-    void command('set', ['sub-pos', subPos]).catch(() => {})
+    void setProperty('sub', subOn ? 1 : 0).catch((e) => void log(`sub set failed: ${e}`))
     // sub-back-color: AARRGGBB format (alpha first)
     const alpha = Math.round((subBgOpacity / 100) * 255).toString(16).padStart(2, '0')
-    void command('set', ['sub-back-color', `#${alpha}000000`]).catch(() => {})
-  }, [subFont, subPos, subOn, subBgOpacity])
+    void setProperty('sub-back-color', `#${alpha}000000`).catch((e) => void log(`sub-back-color set failed: ${e}`))
+  }, [subPos, subOn, subBgOpacity])
+
+  /** 將字體大小/顏色/背景推到 mpv（字幕掛載後才能設） */
+  const applySubStyle = async () => {
+    if (!mpvInitialized.current) return
+    try {
+      await command('set', ['sub-font', subFont])
+      await command('set', ['sub-font-size', subSize])
+      await command('set', ['sub-color', subColor])
+      await command('set', ['sub-pos', subPos])
+      // sub-back-color: AARRGGBB，alpha 在前，使用設定的背景色 + 透明度
+      const alpha = Math.round((subBgOpacity / 100) * 255).toString(16).padStart(2, '0')
+      await command('set', ['sub-border-style', 'background-box'])
+      await command('set', ['sub-back-color', `#${alpha}${subBgColor.replace('#', '')}`])
+      await log(`Subtitle style applied: font=${subFont} size=${subSize} color=${subColor} bg=${subBgColor}`)
+    } catch (e) {
+      await log(`applySubStyle failed: ${String(e)}`)
+    }
+  }
+
+  // 使用者調整字幕樣式時立即推到播放器
+  useEffect(() => {
+    if (!mpvInitialized.current) return
+    void applySubStyle()
+  }, [subFont, subSize, subColor, subPos, subBgColor, subBgOpacity])
 
   function openSettings() {
     if (!config) return
@@ -407,25 +502,32 @@ export default function App() {
 
   async function fetchMediaInfo() {
     try {
+      const get = async (name: string, format: string) => {
+        try {
+          return await getProperty(name, format as any)
+        } catch {
+          return undefined
+        }
+      }
       const info: MediaInfo = {
         video: {
-          codec: (await getProperty('video-codec', 'string')) ?? undefined,
-          width: (await getProperty('width', 'int64')) ?? undefined,
-          height: (await getProperty('height', 'int64')) ?? undefined,
-          fps: (await getProperty('container-fps', 'double')) ?? undefined,
-          format: (await getProperty('video-format', 'string')) ?? undefined,
-          bitrate: (await getProperty('video-bitrate', 'int64')) ?? undefined,
+          codec: (await get('video-codec', 'string')) as string | undefined,
+          width: (await get('width', 'int64')) as number | undefined,
+          height: (await get('height', 'int64')) as number | undefined,
+          fps: (await get('container-fps', 'double')) as number | undefined,
+          format: (await get('video-format', 'string')) as string | undefined,
+          bitrate: (await get('video-bitrate', 'int64')) as number | undefined,
         },
         audio: {
-          codec: (await getProperty('audio-codec', 'string')) ?? undefined,
-          channels: (await getProperty('audio-channels', 'int64')) ?? undefined,
-          samplerate: (await getProperty('audio-samplerate', 'int64')) ?? undefined,
-          format: (await getProperty('audio-format', 'string')) ?? undefined,
-          bitrate: (await getProperty('audio-bitrate', 'int64')) ?? undefined,
-          language: (await getProperty('audio-params/language', 'string')) ?? undefined,
+          codec: (await get('audio-codec', 'string')) as string | undefined,
+          channels: (await get('audio-channels', 'int64')) as number | undefined,
+          samplerate: (await get('audio-samplerate', 'int64')) as number | undefined,
+          format: (await get('audio-format', 'string')) as string | undefined,
+          bitrate: (await get('audio-bitrate', 'int64')) as number | undefined,
+          language: (await get('audio-params/language', 'string')) as string | undefined,
         },
-        duration: (await getProperty('duration', 'double')) ?? undefined,
-        bitrate: (await getProperty('bitrate', 'int64')) ?? undefined,
+        duration: (await get('duration', 'double')) as number | undefined,
+        bitrate: (await get('bitrate', 'int64')) as number | undefined,
       }
       setMediaInfo(info)
       await log(`Media info: ${JSON.stringify(info)}`)
@@ -484,8 +586,9 @@ export default function App() {
 
   /** Attach audio and subs after file loaded */
   const attachAudioAndSubs = useCallback(async (srtPath: string | null) => {
-    if (!streamResult) return
-    const audioUrl = streamResult.audio_url
+    const sr = streamResultRef.current
+    if (!sr) return
+    const audioUrl = sr.audio_url
 
     if (audioUrl && !audioAttached.current) {
       try {
@@ -504,11 +607,12 @@ export default function App() {
         await command('sub-add', [subPath, 'select'])
         subsAttached.current = true
         await log('Subtitle attached via sub-add')
+        await applySubStyle()
       } catch (e) {
         await log(`sub-add failed: ${String(e)}`)
       }
     }
-  }, [streamResult])
+  }, [])
 
   /** Mark video as ready (video-reconfig or time-pos > 0) */
   const _markVideoReady = useCallback(() => {
@@ -602,6 +706,22 @@ _setVideoEnded(false)
 
       // Don't wait for subtitle — start player immediately
       let srt: string | null = null
+
+      // Subtitle retry: if srt is ready but not yet attached, try every 2s for up to 30s
+      const startSubRetry = () => {
+        if (subRetryTimer.current !== null) return
+        const tick = async () => {
+          if (subsAttached.current) {
+            if (subRetryTimer.current !== null) window.clearTimeout(subRetryTimer.current)
+            subRetryTimer.current = null
+            return
+          }
+          void attachAudioAndSubs(srt).catch(() => {})
+          subRetryTimer.current = window.setTimeout(tick, 2000)
+        }
+        void tick()
+      }
+
       const subPromise = (async () => {
         try {
           setSubLoading(true)
@@ -624,10 +744,11 @@ _setVideoEnded(false)
           await log(`Subtitle error: ${err}`)
         } finally {
           setSubLoading(false)
-          // 字幕準備完後，嘗試掛載（如果還沒掛）
-          if (srt && mpvInitialized.current && !subsAttached.current) {
+          // 字幕準備完後，嘗試掛載；無論 mpv 是否已初始化，都啟動重試機制
+          if (srt && !subsAttached.current) {
             void attachAudioAndSubs(srt)
           }
+          startSubRetry()
         }
       })()
 
@@ -644,11 +765,13 @@ _setVideoEnded(false)
           playerType: 'internal',
         })
         setStreamResult(streamInfo)
+        streamResultRef.current = streamInfo
         await log(`Stream resolved: ${streamInfo?.path} audio=${!!streamInfo?.audio_url} ua=${!!streamInfo?.user_agent}`)
       } catch (e) {
         await log(`Stream resolution failed: ${String(e)}, falling back to YouTube URL`)
         streamInfo = { path: url, audio_url: null, user_agent: null, subtitles: [] }
         setStreamResult(streamInfo)
+        streamResultRef.current = streamInfo
       }
 
       const videoUrl = streamInfo?.path ?? url
@@ -682,6 +805,8 @@ _setVideoEnded(false)
       }
       await initMpv(mpvConfig)
       mpvInitialized.current = true
+      // 初始化完成後立即套用字幕樣式（參考 NoadYT-Desktop），不需等待 file-loaded
+      void applySubStyle()
       await log('Setting video margin ratio...')
       await setVideoMarginRatio({ bottom: 0.08 })
       // 延遲 200ms 後重設邊距，確保容器尺寸已計算完畢
@@ -763,12 +888,16 @@ _setVideoEnded(false)
       unlistenRef.current = await listenEvents(async (event) => {
         if (event.event === 'video-reconfig') {
           markVideoReady()
+          // 影片畫面出現後，立即嘗試附掛字幕（不管 srt 是否已經準備好）
+          if (!subsAttached.current) void attachAudioAndSubs(srt)
         } else if (event.event === 'audio-reconfig') {
           await log('Audio reconfig detected')
         } else if (event.event === 'file-loaded' && !fileLoadedDone.current) {
           fileLoadedDone.current = true
           await attachAudioAndSubs(srt)
-          // 也嘗試立即掛一次字幕（如果已經好了）
+          // 字幕軌道載入後立即套用樣式，確保大小/顏色生效
+          void applySubStyle()
+          // 立即再試一次，確保 srt 已就緒
           if (srt && !subsAttached.current) void attachAudioAndSubs(srt)
         } else if (event.event === 'end-file') {
           if (event.reason === 'eof') {
@@ -943,14 +1072,65 @@ _setVideoEnded(false)
 
           <div className="setting-block">
             <label>{t('fontFamily')}</label>
-            <select value={activeFont} onChange={(e) => updateDraft('fontFamily', e.currentTarget.value)}>
-              <option value="system">{t('fontSystem')}</option>
-              {fonts.map((name) => (
-                <option key={name} value={name} style={{ fontFamily: `'${name}'` }}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <div className="font-dropdown" ref={fontDropdownRef} style={{ position: 'relative', display: 'inline-block', width: '100%' }} onClick={(e) => e.stopPropagation()}>
+              <button
+                className="font-select"
+                type="button"
+                style={{
+                  width: '100%', textAlign: 'left', padding: '8px 12px', borderRadius: 6,
+                  border: '1px solid #334155', background: '#0f172a', color: '#e2e8f0',
+                  fontSize: 14, fontFamily: 'var(--app-font)', cursor: 'pointer',
+                }}
+                onClick={() => setFontDropdownOpen((o) => !o)}
+              >
+                {activeFont}
+              </button>
+              {fontDropdownOpen && (
+                <div
+                  className="font-list"
+                  style={{
+                    position: 'absolute', zIndex: 9999, top: 'calc(100% + 6px)', left: 0, right: 0,
+                    maxHeight: 300, overflowY: 'scroll', background: '#0f172a', color: '#e2e8f0',
+                    border: '1px solid #334155', borderTop: 'none',
+                    borderBottomLeftRadius: 6, borderBottomRightRadius: 6,
+                    boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+                  }}
+                  onScroll={(e) => e.stopPropagation()}
+                >
+                  <div
+                    className="font-option"
+                    style={{
+                      padding: '8px 12px', fontSize: 14, color: activeFont === 'system' ? '#fff' : '#cbd5e1',
+                      cursor: 'pointer', whiteSpace: 'nowrap',
+                      background: activeFont === 'system' ? '#1d4ed8' : 'transparent',
+                      fontWeight: activeFont === 'system' ? 600 : 400,
+                    }}
+                    onClick={() => { updateDraft('fontFamily', 'system'); setFontDropdownOpen(false) }}
+                  >
+                    {t('fontSystem')}
+                  </div>
+                  {fonts.map((name) => {
+                    const selected = activeFont === name;
+                    return (
+                      <div
+                        key={name}
+                        className="font-option"
+                        style={{
+                          fontFamily: `'${name.replace(/'/g, "\\'")}'`,
+                          padding: '8px 12px', fontSize: 14, color: selected ? '#fff' : '#cbd5e1',
+                          cursor: 'pointer', whiteSpace: 'nowrap',
+                          background: selected ? '#1d4ed8' : 'transparent',
+                          fontWeight: selected ? 600 : 400,
+                        }}
+                        onClick={() => { updateDraft('fontFamily', name); setFontDropdownOpen(false) }}
+                      >
+                        {name}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="setting-block">
@@ -1053,15 +1233,88 @@ _setVideoEnded(false)
               {subOn ? '字幕開' : '字幕關'}
             </button>
             {subLoading && <span className="sub-loading">字幕獲取中 {subLoadingSec}s</span>}
-            <select value={subFont} onChange={(e) => setSubFont(e.target.value)} className="bar-select" title="字幕字體">
-              <option value="Sans">Sans</option>
-              {fonts.slice(0, 15).map((f) => <option key={f} value={f}>{f}</option>)}
-            </select>
+            <div className="sub-font-dropdown" style={{ position: 'relative', display: 'inline-block' }} onClick={(e) => e.stopPropagation()}>
+              <button
+                className="sub-font-select"
+                type="button"
+                style={{
+                  width: 120, padding: '3px 6px', borderRadius: 4,
+                  border: 'none', background: 'rgba(255,255,255,0.1)', color: '#e2e8f0',
+                  fontSize: 11, cursor: 'pointer', textAlign: 'left',
+                }}
+                onClick={() => setSubFontDropdownOpen((o) => !o)}
+              >
+                {subFont}
+              </button>
+              {subFontDropdownOpen && (
+                <div
+                  style={{
+                    position: 'absolute', zIndex: 9999, top: 'calc(100% + 4px)', left: 0, right: 0,
+                    maxHeight: 260, overflowY: 'scroll', background: '#0f172a', color: '#e2e8f0',
+                    border: '1px solid #334155',
+                    boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+                  }}
+                  onScroll={(e) => e.stopPropagation()}
+                >
+                  <div
+                    style={{
+                      padding: '6px 10px', fontSize: 12,
+                      color: subFont === 'Sans' ? '#fff' : '#cbd5e1',
+                      cursor: 'pointer', whiteSpace: 'nowrap',
+                      background: subFont === 'Sans' ? '#1d4ed8' : 'transparent',
+                      fontWeight: subFont === 'Sans' ? 600 : 400,
+                    }}
+                    onClick={() => { setSubFont('Sans'); setSubFontDropdownOpen(false) }}
+                  >
+                    Sans
+                  </div>
+                  {fonts.map((name) => {
+                    const selected = subFont === name;
+                    return (
+                      <div
+                        key={name}
+                        style={{
+                          fontFamily: `'${name.replace(/'/g, "\\'")}'`,
+                          padding: '6px 10px', fontSize: 12, color: selected ? '#fff' : '#cbd5e1',
+                          cursor: 'pointer', whiteSpace: 'nowrap',
+                          background: selected ? '#1d4ed8' : 'transparent',
+                          fontWeight: selected ? 600 : 400,
+                        }}
+                        onClick={() => { setSubFont(name); setSubFontDropdownOpen(false) }}
+                      >
+                        {name}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <span className="bar-time" title="字幕大小">{subSize}</span>
+            <input
+              type="number"
+              min={12}
+              max={80}
+              value={subSize}
+              onChange={(e) => setSubSize(Math.min(80, Math.max(12, Number(e.target.value) || 44)))}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') { e.preventDefault(); setSubSize(s => Math.min(80, s + 1)) }
+                if (e.key === 'ArrowDown') { e.preventDefault(); setSubSize(s => Math.max(12, s - 1)) }
+              }}
+              className="bar-select"
+              style={{
+                width: 44, padding: 2, fontSize: 11, border: '1px solid #334155',
+                background: '#1e293b', color: '#e2e8f0', borderRadius: 4, textAlign: 'center',
+              }}
+              title="字幕大小"
+            />
+            <span className="bar-time" title="字幕位置">{subPos}%</span>
             <input type="range" min={0} max={100} value={subPos} onChange={(e) => setSubPos(Number(e.target.value))} className="bar-seek bar-sub-pos" style={{accentColor:'#64748b'}} />
             <span className="bar-time">{subPos}%</span>
+            <input type="color" value={subColor} onChange={(e) => setSubColor(e.target.value)} className="bar-select" style={{ padding: 2, border: 'none', background: 'transparent', cursor: 'pointer' }} title="字幕顏色" />
             <span className="bar-time" title="字幕背景透明度">BG</span>
             <input type="range" min={0} max={100} value={subBgOpacity} onChange={(e) => setSubBgOpacity(Number(e.target.value))} className="bar-seek bar-sub-bg" style={{accentColor:'#fcd34d'}} />
             <span className="bar-time">{subBgOpacity}%</span>
+            <input type="color" value={subBgColor} onChange={(e) => setSubBgColor(e.target.value)} className="bar-select" style={{ padding: 2, border: 'none', background: 'transparent', cursor: 'pointer' }} title="字幕背景顏色" />
             <input
               type="range"
               min={-100}

@@ -195,3 +195,67 @@ h1 { font-size: 18px; margin: 0; font-family: inherit; }
 
 /* Subtitle bg opacity slider */
 .bar-sub-bg { max-width: 60px; }
+
+/* ===== FONT DROPDOWN (Office style, scrollable) ===== */
+.font-dropdown {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+.font-select {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+  font-size: 14px;
+  font-family: var(--app-font);
+  cursor: pointer;
+}
+.font-select:hover { background: #334155 !important; }
+.font-select.open {
+  border-color: #38bdf8 !important;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.font-list {
+  position: absolute;
+  z-index: 9999;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  overflow-y: scroll !important;
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+  border: 1px solid #334155 !important;
+  border-top: none !important;
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+}
+.font-option {
+  padding: 8px 12px;
+  font-size: 14px;
+  color: #cbd5e1 !important;
+  cursor: pointer;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(51,65,85,0.3) !important;
+}
+.font-option:last-child { border-bottom: none; }
+.font-option:hover {
+  background: #1e293b !important;
+  color: #fff !important;
+}
+.font-option.selected {
+  background: #1d4ed8 !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+/* scrollbar (dark) */
+.font-list::-webkit-scrollbar { width: 8px; }
+.font-list::-webkit-scrollbar-track { background: #0b1120; }
+.font-list::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+.font-list::-webkit-scrollbar-thumb:hover { background: #475569; }
