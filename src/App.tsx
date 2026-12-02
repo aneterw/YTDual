@@ -191,6 +191,7 @@ export default function App() {
   const [subLoadingSec, setSubLoadingSec] = useState(0)
   const [subFont, setSubFont] = useState('Sans')
   const [subPos, setSubPos] = useState(95)
+  const [subBgOpacity, setSubBgOpacity] = useState(50)
   const [showSubSettings, setShowSubSettings] = useState(false)
   const srtReadyRef = useRef<string | null>(null)
   const headerRef = useRef<HTMLElement | null>(null)
@@ -288,7 +289,10 @@ export default function App() {
     void command('set', ['sub', subOn ? 1 : 0]).catch(() => {})
     void command('set', ['sub-font', subFont]).catch(() => {})
     void command('set', ['sub-pos', subPos]).catch(() => {})
-  }, [subFont, subPos, subOn])
+    // sub-back-color: AARRGGBB format (alpha first)
+    const alpha = Math.round((subBgOpacity / 100) * 255).toString(16).padStart(2, '0')
+    void command('set', ['sub-back-color', `#${alpha}000000`]).catch(() => {})
+  }, [subFont, subPos, subOn, subBgOpacity])
 
   function openSettings() {
     if (!config) return
@@ -1055,6 +1059,9 @@ _setVideoEnded(false)
             </select>
             <input type="range" min={0} max={100} value={subPos} onChange={(e) => setSubPos(Number(e.target.value))} className="bar-seek bar-sub-pos" style={{accentColor:'#64748b'}} />
             <span className="bar-time">{subPos}%</span>
+            <span className="bar-time" title="字幕背景透明度">BG</span>
+            <input type="range" min={0} max={100} value={subBgOpacity} onChange={(e) => setSubBgOpacity(Number(e.target.value))} className="bar-seek bar-sub-bg" style={{accentColor:'#fcd34d'}} />
+            <span className="bar-time">{subBgOpacity}%</span>
             <input
               type="range"
               min={-100}

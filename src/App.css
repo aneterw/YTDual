@@ -192,3 +192,6 @@ h1 { font-size: 18px; margin: 0; font-family: inherit; }
   max-width: 120px;
 }
 .bar-sub-pos { max-width: 80px; }
+
+/* Subtitle bg opacity slider */
+.bar-sub-bg { max-width: 60px; }
