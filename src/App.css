@@ -1,0 +1,194 @@
+html, body, #root { margin: 0; background: transparent; }
+:root {
+  font-family: var(--app-font, system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", sans-serif);
+  color: #e2e8f0; font-size: 14px; -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+
+.app {
+  min-height: 100vh; padding: 18px 24px;
+  background: #0f172a;
+  font-family: var(--app-font, system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", sans-serif);
+}
+.app.player-mode { background: transparent; padding: 0; }
+.app.player-mode .header { display: none; }
+
+/* ===== SEARCH / MAIN PAGE ===== */
+.search-area { margin-top: 24px; }
+.search-row { display: flex; gap: 8px; justify-content: center; }
+.search-box { width: 400px; max-width: 60vw; position: relative; flex: none; }
+.search-box input {
+  width: 100%; padding: 10px 14px; border-radius: 8px;
+  border: 1px solid #334155; background: #1e293b; color: #e2e8f0; font-size: 14px;
+}
+.search-box input:focus { outline: none; border-color: #38bdf8; }
+
+button { cursor: pointer; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; border-radius: 8px; padding: 6px 12px; }
+button:hover { background: #334155; }
+button.active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+.notice { color: #7dd3fc; margin: 10px 0 0; font-size: 13px; }
+
+.results { margin-top: 20px; }
+.result-meta { color: #94a3b8; font-size: 13px; margin-bottom: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+
+.card {
+  display: flex; flex-direction: column; align-items: stretch; text-align: left;
+  padding: 0 0 10px; overflow: hidden; background: #111c33;
+  border: 1px solid #1e293b; min-height: 100%; cursor: pointer;
+}
+.thumb-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #020617; }
+.thumb-wrap img, .no-thumb { width: 100%; height: 100%; object-fit: cover; background: #020617; transition: transform 0.25s ease; }
+.card:hover img { transform: scale(1.08); }
+.duration { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.82); color: #fff; border-radius: 6px; padding: 4px 9px; font-size: 15px; font-weight: 600; z-index: 1; }
+.card-title { margin: 10px 10px 4px; font-size: 15px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-channel { color: #94a3b8; font-size: 12px; margin: 0 10px; }
+
+.history {
+  position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; right: 0;
+  background: rgba(30, 41, 59, 0.92); backdrop-filter: blur(8px);
+  border: 1px solid #334155; border-radius: 8px; padding: 8px;
+}
+.history-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.history-item:hover { background: #1e293b; }
+.history-keyword { background: transparent; border: none; color: #cbd5e1; padding: 0; font-size: 13px; }
+.remove { background: transparent; border: none; color: #94a3b8; font-size: 16px; padding: 0 4px; }
+.remove:hover { color: #f87171; }
+.clear-all { background: transparent; border: none; color: #94a3b8; font-size: 12px; padding: 4px 8px; margin-bottom: 8px; }
+.clear-all:hover { color: #e2e8f0; }
+
+.header { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #1e293b; padding-bottom: 14px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(160deg, #1d4ed8, #0f172a); color: #38bdf8; }
+h1 { font-size: 18px; margin: 0; font-family: inherit; }
+.header-actions { display: flex; align-items: center; gap: 12px; }
+.gear { font-size: 20px; line-height: 1; padding: 6px 10px; }
+.nav button { background: transparent; border: none; color: #94a3b8; padding: 6px 12px; }
+.nav button.active { color: #38bdf8; border-bottom: 2px solid #38bdf8; border-radius: 0; }
+
+.settings-page { max-width: 600px; margin: 20px auto; background: #1e293b; border-radius: 12px; padding: 24px; }
+.settings-page h2 { margin: 0 0 20px; font-size: 20px; }
+.setting-block { margin-bottom: 20px; }
+.setting-block label { display: block; margin-bottom: 6px; color: #94a3b8; font-size: 13px; }
+.setting-block select, .setting-block input[type="number"] { width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font-size: 14px; }
+.setting-block select:focus, .setting-block input:focus { outline: none; border-color: #38bdf8; }
+.range-row { display: flex; align-items: center; gap: 12px; }
+.range-row input[type="range"] { flex: 1; accent-color: #2563eb; }
+.setting-actions { display: flex; gap: 12px; margin-top: 24px; }
+.settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.settings-head h3 { margin: 0; font-size: 15px; color: #f1f5f9; }
+.icon-btn { background: transparent; border: none; color: #94a3b8; font-size: 18px; padding: 4px 8px; }
+.icon-btn:hover { color: #e2e8f0; }
+.env-line { font-size: 13px; color: #cbd5e1; margin: 4px 0; }
+.ok { color: #4ade80; }
+.bad { color: #f87171; }
+
+/* ===== PLAYER LAYOUT ===== */
+.player-view {
+  height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  position: relative;
+}
+
+/* Top combined bar: back | title | seek | play | sub | info — ONE row at top */
+.player-top-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: rgba(15, 23, 42, 0.92);
+  z-index: 20;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.player-top-bar > button,
+.player-top-bar > .bar-btn {
+  background: rgba(255,255,255,0.08);
+  border: none;
+  color: #e2e8f0;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.player-top-bar > button:hover,
+.player-top-bar > .bar-btn:hover { background: rgba(255,255,255,0.18); }
+.player-top-bar > button.active { background: rgba(168,85,247,0.55); color: #fff; }
+
+.bar-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #94a3b8;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.bar-seek {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.bar-seek input[type="range"] {
+  flex: 1; height: 3px; accent-color: #a855f7; cursor: pointer;
+  max-width: 200px; /* short seek bar */
+}
+.bar-time {
+  font-size: 11px; color: #64748b; font-family: monospace;
+  white-space: nowrap; flex-shrink: 0; min-width: 32px; text-align: center;
+}
+
+.sub-loading {
+  color: #fcd34d; font-size: 11px; padding: 2px 6px;
+  background: rgba(252,211,77,0.1); border-radius: 4px;
+  white-space: nowrap; flex-shrink: 0;
+  min-width: 70px; text-align: center;
+}
+
+/* Video fills all remaining space — mpv sits here, no overlay on UI */
+.mpv-video-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: transparent; /* let mpv native window show through */
+}
+.mpv-video-container {
+  width: 100%; height: 100%;
+  position: absolute; top: 0; left: 0;
+  background: transparent; z-index: 1;
+  pointer-events: none;
+}
+
+/* Media info panel — floats over video area only */
+.media-info-panel {
+  position: absolute; top: 56px; right: 14px; z-index: 30;
+  background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px);
+  border: 1px solid #334155; border-radius: 10px;
+  padding: 14px; max-width: 340px; color: #e2e8f0; font-size: 13px;
+  pointer-events: auto;
+}
+.media-info-panel h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #93c5fd; border-bottom: 1px solid #1e293b; padding-bottom: 6px; }
+.media-info-panel p { margin: 3px 0; font-size: 12px; color: #cbd5e1; }
+
+/* Player control extras */
+.bar-select {
+  background: rgba(255,255,255,0.1);
+  border: none;
+  color: #e2e8f0;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  cursor: pointer;
+  max-width: 120px;
+}
+.bar-sub-pos { max-width: 80px; }
