@@ -5959,7 +5959,7 @@ dependencies = [
 
 [[package]]
 name = "ytdual"
-version = "0.1.2"
+version = "0.5.1"
 dependencies = [
  "chrono",
  "dirs",

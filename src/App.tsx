@@ -565,18 +565,33 @@ export default function App() {
       mpvInitialized.current = false
     }
     try {
+      // 30秒備援：先試 MPV（'2'），MPV 未安裝則降級到設定頁的外部播放器
       const playerCode: Record<string, string> = {
         external_pot_player: '1',
         external_mpv: '2',
         external_vlc: '3',
       }
-      await invoke<PlayResult>('play_external_via_python', {
-        videoId: current?.ID ?? '',
-        url: `https://www.youtube.com/watch?v=${current?.ID}`,
-        player: playerCode[config?.playerMode ?? 'internal_libmpv'] ?? '1',
-        sourceLang: config?.sourceSubtitleLang ?? '',
-        targetLang: config?.targetSubtitleLang ?? '',
-      })
+      const fallbackPlayer = playerCode[config?.playerMode ?? 'internal_libmpv'] ?? '1'
+      // 同步順序嘗試：先 MPV，失敗再換設定頁的播放器
+      let launched = false
+      for (const p of ['2', fallbackPlayer]) {
+        try {
+          await invoke<PlayResult>('play_external_via_python', {
+            videoId: current?.ID ?? '',
+            url: `https://www.youtube.com/watch?v=${current?.ID}`,
+            player: p,
+            sourceLang: config?.sourceSubtitleLang ?? '',
+            targetLang: config?.targetSubtitleLang ?? '',
+          })
+          launched = true
+          break
+        } catch {
+          // 這個播放器不行，繼續下一個
+        }
+      }
+      if (!launched) {
+        _setError(`外部播放器啟動失敗：所有候選播放器（MPV + ${config?.playerMode}）皆失敗`)
+      }
     } catch (e) {
       _setError(`外部播放器啟動失敗: ${String(e)}`)
     } finally {
@@ -758,12 +773,12 @@ _setVideoEnded(false)
       let streamInfo: StreamResult | null = null
       try {
         await log('Resolving stream URL...')
-        streamInfo = await invoke<StreamResult>('get_stream_url', {
+        streamInfo = await invoke<StreamResult>('get_stream_url', { input: {
           videoId: video.ID,
           resolution: config.maxResolution,
           subtitleLang: config.targetSubtitleLang === 'auto_detect' ? undefined : config.targetSubtitleLang,
           playerType: 'internal',
-        })
+        }})
         setStreamResult(streamInfo)
         streamResultRef.current = streamInfo
         await log(`Stream resolved: ${streamInfo?.path} audio=${!!streamInfo?.audio_url} ua=${!!streamInfo?.user_agent}`)
