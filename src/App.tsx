@@ -166,7 +166,28 @@ export default function App() {
   const prepTimerRef = useRef<number | null>(null)
   const searchBoxRef = useRef<HTMLDivElement | null>(null)
   const unlistenRef = useRef<(() => void) | null>(null)
-  const [results, setResults] = useState<SearchResult | null>(null)
+
+  let _saveResultsTimer: number | null = null
+  const saveSearchResults = useCallback((res: SearchResult | null) => {
+    try {
+      if (_saveResultsTimer) clearTimeout(_saveResultsTimer)
+      _saveResultsTimer = window.setTimeout(() => {
+        try { localStorage.setItem('ytdual-search-results', JSON.stringify(res)) } catch { /* ignore */ }
+      }, 500)
+    } catch { /* ignore */ }
+  }, [])
+
+  const [results, setResults] = useState<SearchResult | null>(() => {
+    try {
+      const raw = localStorage.getItem('ytdual-search-results')
+      if (raw) {
+        const parsed = JSON.parse(raw) as SearchResult
+        if (parsed && parsed.videos?.length > 0) return parsed
+      }
+    } catch { /* ignore */ }
+    return null
+  })
+  const lastRequestIdRef = useRef(0)
   const [searching, setSearching] = useState(false)
   const [envReport, setEnvReport] = useState<EnvironmentReport | null>(null)
   const [fonts, setFonts] = useState<string[]>([])
@@ -452,6 +473,7 @@ export default function App() {
         maxResults: config.maxResults,
       })
       setResults(result)
+      saveSearchResults(result)
       setHistory(await invoke<string[]>('add_search_history', { keyword: value }))
       setKeyword('')
       setShowHistory(false)
@@ -704,6 +726,7 @@ _setVideoEnded(false)
           external_vlc: '3',
         }
         try {
+          setView('player')
           const result = await invoke<PlayResult>('play_external_via_python', {
             videoId: video.ID,
             url,
@@ -716,6 +739,7 @@ _setVideoEnded(false)
           setNotice(`${t('playerFailed')}: ${String(e)}`)
         }
         setCurrent(null)
+        stopPrep()
         return
       }
 

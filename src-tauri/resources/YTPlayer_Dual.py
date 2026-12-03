@@ -113,7 +113,7 @@ def translate_via_service(orig_data, translator, to_language, label):
                 time.sleep(0.4)
             batch_sent += 1
             res = str(ts.translate_text("\n".join(lines), translator=translator,
-                                        to_language=to_language, timeout=60))
+                                        to_language=to_language, timeout=10))
             line_map = {}
             for line in res.split("\n"):
                 m = re.match(r"^[\[\【](\d+)[\]\】]\s*(.*)", line.strip())
@@ -145,7 +145,6 @@ def translate_via_google(orig_data, target_cfg):
     services = (
         ("google", "Google"),
         ("caiyun", "彩雲"),
-        ("youdao", "有道"),
     )
     for translator, label in services:
         translated, info = translate_via_service(
@@ -154,10 +153,16 @@ def translate_via_google(orig_data, target_cfg):
         if translated is not None:
             return translated, info
 
-    return None, "Google / 彩雲 / 有道 翻譯皆失敗"
+    return None, "Google / 彩雲 翻譯皆失敗"
 
 
 def get_target_language_list(orig_data, target_cfg):
+    # 預估字幕大小（每條約 100 bytes）
+    estimated_size = len(orig_data) * 100
+    if estimated_size > 60000:  # 超過 60KB 直接跳過翻譯
+        print(f"字幕內容過大（預計 {estimated_size} bytes），改用單行原文")
+        return None, "字幕過大，跳過翻譯"
+    # 小於 60KB 才嘗試翻譯（每批單次超時 10s，無整體超時）
     return translate_via_google(orig_data, target_cfg)
 
 
